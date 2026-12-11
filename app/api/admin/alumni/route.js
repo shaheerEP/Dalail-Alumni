@@ -16,7 +16,7 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }
 
-    const { alumni, stats, recentCheckins, storageStatus } =
+    const { alumni, stats, recentCheckins } =
       await getAdminDashboardData(30);
 
     return NextResponse.json(
@@ -25,7 +25,6 @@ export async function GET() {
         alumni,
         stats,
         recentCheckins,
-        storageStatus,
       },
       {
         headers: {

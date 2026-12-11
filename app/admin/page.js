@@ -35,9 +35,8 @@ import {
   Pencil,
   Plus,
   Check,
-  Database,
 } from "lucide-react";
-import { BATCH_OPTIONS } from "@/data/options";
+import { BATCH_OPTIONS, DISTRICT_OPTIONS } from "@/data/options";
 
 // Audio confirmation sound generator using Web Audio API
 function playScanSound(success = true) {
@@ -120,18 +119,25 @@ export default function AdminPage() {
   // Roster Filters state
   const [searchTerm, setSearchTerm] = useState("");
   const [filterBatch, setFilterBatch] = useState("all");
+  const [filterSection, setFilterSection] = useState("all");
+  const [filterDistrict, setFilterDistrict] = useState("all");
+  const [filterPlace, setFilterPlace] = useState("all");
   const [filterReporting, setFilterReporting] = useState("all"); // "all" | "reported" | "pending"
   const [filterAttendance, setFilterAttendance] = useState("all"); // "all" | "yes" | "no"
-  const [filterStatus, setFilterStatus] = useState("all"); // "all" | "Job" | "Study"
+  const [filterStatus, setFilterStatus] = useState("all"); // "all" | "Job" | "Study" | "Business"
   const [filterHifz, setFilterHifz] = useState("all"); // "all" | "Hafiz" | "Not Hafiz"
   const [filterFee, setFilterFee] = useState("all"); // "all" | "paid" | "unpaid"
+  const [filterIslamicQual, setFilterIslamicQual] = useState("all");
+  const [filterAcademicQual, setFilterAcademicQual] = useState("all");
+  const [filterWorkLocation, setFilterWorkLocation] = useState("all");
 
-  // Modal for Viewing Single Alumnus Full Details
+  // Modal for Viewing / Editing Single Alumnus Full Details
   const [selectedAlumnusDetail, setSelectedAlumnusDetail] = useState(null);
-
-  // Storage & Persistence status
-  const [storageStatus, setStorageStatus] = useState(null);
-  const [showStorageModal, setShowStorageModal] = useState(false);
+  const [editingAlumnus, setEditingAlumnus] = useState(null);
+  const [editFormData, setEditFormData] = useState({});
+  const [editErrors, setEditErrors] = useState({});
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [qualOptions, setQualOptions] = useState({ islamic: [], academic: [] });
 
   // 1. Check Session Auth on Mount
   useEffect(() => {
@@ -170,9 +176,6 @@ export default function AdminPage() {
         if (Array.isArray(data.recentCheckins)) {
           setRecentCheckins(data.recentCheckins);
         }
-        if (data.storageStatus) {
-          setStorageStatus(data.storageStatus);
-        }
       } else if (res.status === 401) {
         setIsAuthenticated(false);
       }
@@ -186,8 +189,117 @@ export default function AdminPage() {
   useEffect(() => {
     if (isAuthenticated) {
       fetchDashboardData();
+      fetch("/api/qualifications")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data) {
+            setQualOptions({
+              islamic: data.islamic || [],
+              academic: data.academic || [],
+            });
+          }
+        })
+        .catch(() => {});
     }
   }, [isAuthenticated]);
+
+  // Open Edit Student Modal
+  const openEditAlumnusModal = (alumnus) => {
+    if (!alumnus) return;
+    setEditFormData({
+      fullName: alumnus.fullName || "",
+      place: alumnus.place || "",
+      district: alumnus.district || "",
+      mobileNumber: alumnus.mobileNumber || "",
+      whatsappNumber: alumnus.whatsappNumber || alumnus.mobileNumber || "",
+      batchYear: alumnus.batchYear || alumnus.joinedBatch || "Batch 1",
+      joinedSection: alumnus.joinedSection || "",
+      hifzStatus: alumnus.hifzStatus || "Not Hafiz",
+      islamicQualification: alumnus.islamicQualification || "",
+      academicQualification: alumnus.academicQualification || "",
+      currentStatus: alumnus.currentStatus || "Job",
+      jobDesignation: alumnus.jobDesignation || "",
+      institutionName: alumnus.institutionName || "",
+      workLocation: alumnus.workLocation || "",
+      willAttend: alumnus.willAttend || "Yes, I will attend",
+    });
+    setEditErrors({});
+    setEditingAlumnus(alumnus);
+  };
+
+  // Save Admin Edits to Student Details
+  const handleSaveAdminEdit = async (e) => {
+    e.preventDefault();
+    if (!editingAlumnus) return;
+
+    if (!editFormData.fullName?.trim()) {
+      setEditErrors({ fullName: "Full name is required." });
+      return;
+    }
+    if (!editFormData.place?.trim()) {
+      setEditErrors({ place: "Place is required." });
+      return;
+    }
+
+    setIsSavingEdit(true);
+    setEditErrors({});
+
+    try {
+      const res = await fetch("/api/admin/update", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-cache",
+        },
+        body: JSON.stringify({
+          registrationId: editingAlumnus.registrationId,
+          ...editFormData,
+        }),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && data.alumnus) {
+        const updated = data.alumnus;
+        const targetIdLower = updated.registrationId.trim().toLowerCase();
+
+        setAlumni((prev) =>
+          prev.map((item) =>
+            item.registrationId?.trim().toLowerCase() === targetIdLower ? updated : item
+          )
+        );
+        setRecentCheckins((prev) =>
+          prev.map((item) =>
+            item.registrationId?.trim().toLowerCase() === targetIdLower
+              ? {
+                  ...item,
+                  fullName: updated.fullName,
+                  batchYear: updated.batchYear || updated.joinedBatch,
+                  joinedSection: updated.joinedSection,
+                  place: updated.place,
+                  district: updated.district,
+                }
+              : item
+          )
+        );
+        setSelectedAlumnusDetail((prev) =>
+          prev && prev.registrationId?.trim().toLowerCase() === targetIdLower
+            ? updated
+            : prev
+        );
+        setEditingAlumnus(null);
+        fetchDashboardData();
+      } else {
+        setEditErrors({
+          submit: data?.error || "Failed to update student details.",
+        });
+      }
+    } catch (err) {
+      console.error("Admin edit save error:", err);
+      setEditErrors({ submit: "Connection error. Please try again." });
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
 
   // Handle Login
   const handleLogin = async (e) => {
@@ -640,19 +752,48 @@ export default function AdminPage() {
     };
   }, [isAuthenticated, activeTab, scannerActive]);
 
+  // Dynamic unique filter options derived from loaded alumni
+  const filterOptions = useMemo(() => {
+    const buildUnique = (getter) => {
+      const map = new Map();
+      for (const item of alumni) {
+        const raw = (getter(item) || "").trim();
+        if (!raw) continue;
+        const key = raw.toLowerCase();
+        if (!map.has(key)) map.set(key, raw);
+      }
+      return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+    };
+
+    return {
+      districts: buildUnique((a) => a.district),
+      places: buildUnique((a) => a.place),
+      islamicQuals: buildUnique((a) => a.islamicQualification),
+      academicQuals: buildUnique((a) => a.academicQualification),
+      workLocations: buildUnique((a) => a.workLocation),
+    };
+  }, [alumni]);
+
   // Filtered Alumni for Roster Hub
   const filteredAlumni = useMemo(() => {
     return alumni.filter((item) => {
       // 1. Search Query
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
-        const matchesName = (item.fullName || "").toLowerCase().includes(q);
-        const matchesId = (item.registrationId || "").toLowerCase().includes(q);
-        const matchesPlace = (item.place || "").toLowerCase().includes(q);
-        const matchesDistrict = (item.district || "").toLowerCase().includes(q);
-        const matchesMobile = (item.mobileNumber || "").toLowerCase().includes(q);
-        const matchesJob = (item.jobDesignation || "").toLowerCase().includes(q);
-        if (!matchesName && !matchesId && !matchesPlace && !matchesDistrict && !matchesMobile && !matchesJob) {
+        const matchesAny = [
+          item.fullName,
+          item.registrationId,
+          item.place,
+          item.district,
+          item.mobileNumber,
+          item.whatsappNumber,
+          item.jobDesignation,
+          item.institutionName,
+          item.workLocation,
+          item.islamicQualification,
+          item.academicQualification,
+        ].some((val) => (val || "").toLowerCase().includes(q));
+        if (!matchesAny) {
           return false;
         }
       }
@@ -663,34 +804,111 @@ export default function AdminPage() {
         if (b !== filterBatch) return false;
       }
 
-      // 3. Reporting Filter
+      // 3. Section Filter
+      if (filterSection !== "all") {
+        const sec = (item.joinedSection || "").trim().toLowerCase();
+        if (filterSection === "__EMPTY__") {
+          if (sec) return false;
+        } else if (filterSection === "HS") {
+          if (!sec.includes("hs")) return false;
+        } else if (filterSection === "BS") {
+          if (!sec.includes("bs")) return false;
+        } else if (filterSection === "BOTH") {
+          if (!(sec.includes("hs") && sec.includes("bs")) && !sec.includes("both")) {
+            return false;
+          }
+        }
+      }
+
+      // 4. District Filter
+      if (filterDistrict !== "all") {
+        const dist = (item.district || "").trim();
+        if (filterDistrict === "__EMPTY__") {
+          if (dist) return false;
+        } else if (dist.toLowerCase() !== filterDistrict.toLowerCase()) {
+          return false;
+        }
+      }
+
+      // 5. Place Filter
+      if (filterPlace !== "all") {
+        const placeVal = (item.place || "").trim();
+        if (placeVal.toLowerCase() !== filterPlace.toLowerCase()) return false;
+      }
+
+      // 6. Reporting Filter
       if (filterReporting === "reported" && !item.isReported) return false;
       if (filterReporting === "pending" && item.isReported) return false;
 
-      // 4. Attendance Filter
+      // 7. Attendance Filter
       if (filterAttendance === "yes") {
         if (!(item.willAttend || "").toLowerCase().includes("yes")) return false;
       } else if (filterAttendance === "no") {
         if ((item.willAttend || "").toLowerCase().includes("yes")) return false;
       }
 
-      // 5. Current Status Filter
+      // 8. Current Status / Occupation Filter
       if (filterStatus !== "all" && item.currentStatus !== filterStatus) {
         return false;
       }
 
-      // 6. Hifz Status Filter
+      // 9. Hifz Status Filter
       if (filterHifz !== "all" && item.hifzStatus !== filterHifz) {
         return false;
       }
 
-      // 7. Fee Status Filter
+      // 10. Fee Status Filter
       if (filterFee === "paid" && !item.feePaid) return false;
       if (filterFee === "unpaid" && item.feePaid) return false;
 
+      // 11. Islamic Qualification Filter
+      if (filterIslamicQual !== "all") {
+        const iq = (item.islamicQualification || "").trim();
+        if (filterIslamicQual === "__EMPTY__") {
+          if (iq) return false;
+        } else if (iq.toLowerCase() !== filterIslamicQual.toLowerCase()) {
+          return false;
+        }
+      }
+
+      // 12. Academic Qualification Filter
+      if (filterAcademicQual !== "all") {
+        const aq = (item.academicQualification || "").trim();
+        if (filterAcademicQual === "__EMPTY__") {
+          if (aq) return false;
+        } else if (aq.toLowerCase() !== filterAcademicQual.toLowerCase()) {
+          return false;
+        }
+      }
+
+      // 13. Work / Study Location Filter
+      if (filterWorkLocation !== "all") {
+        const wl = (item.workLocation || "").trim();
+        if (filterWorkLocation === "__EMPTY__") {
+          if (wl) return false;
+        } else if (wl.toLowerCase() !== filterWorkLocation.toLowerCase()) {
+          return false;
+        }
+      }
+
       return true;
     });
-  }, [alumni, searchTerm, filterBatch, filterReporting, filterAttendance, filterStatus, filterHifz, filterFee]);
+  }, [
+    alumni,
+    searchTerm,
+    filterBatch,
+    filterSection,
+    filterDistrict,
+    filterPlace,
+    filterReporting,
+    filterAttendance,
+    filterStatus,
+    filterHifz,
+    filterFee,
+    filterIslamicQual,
+    filterAcademicQual,
+    filterWorkLocation,
+  ]);
 
   // ----------------------------------------------------
   // RENDER: Loading or Login Screen
@@ -818,34 +1036,6 @@ export default function AdminPage() {
           </div>
 
           <div className="flex items-center gap-3">
-            {/* Storage Persistence Status Pill */}
-            {storageStatus && (
-              <button
-                type="button"
-                onClick={() => setShowStorageModal(true)}
-                title={storageStatus.message}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs border ${
-                  storageStatus.isPersistent
-                    ? "bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border-emerald-500/40"
-                    : "bg-amber-500/25 hover:bg-amber-500/35 text-amber-200 border-amber-400/40 animate-pulse"
-                }`}
-              >
-                {storageStatus.isPersistent ? (
-                  <>
-                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                    <span className="hidden md:inline">{storageStatus.label}</span>
-                    <span className="md:hidden">Storage OK</span>
-                  </>
-                ) : (
-                  <>
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-300" />
-                    <span className="hidden md:inline">Storage: Ephemeral (Fix)</span>
-                    <span className="md:hidden">Fix Storage</span>
-                  </>
-                )}
-              </button>
-            )}
-
             {/* Fee Setting Button / Pill */}
             <button
               type="button"
@@ -954,33 +1144,6 @@ export default function AdminPage() {
             </div>
           </div>
         </div>
-
-        {/* Storage Persistence Notice (if MongoDB is not configured) */}
-        {storageStatus && !storageStatus.isPersistent && (
-          <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-800 flex items-center justify-center shrink-0 mt-0.5">
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-amber-950 flex items-center gap-2">
-                  <span>Database Configuration Notice: MONGODB_URI Missing</span>
-                </h3>
-                <p className="text-xs text-amber-800/90 mt-1 leading-relaxed">
-                  {storageStatus.message || "Configure MONGODB_URI in your Vercel environment variables so registrations, check-ins, and fee payments persist permanently."}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowStorageModal(true)}
-              className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm transition-all shrink-0 flex items-center gap-2 cursor-pointer"
-            >
-              <Database className="w-3.5 h-3.5" />
-              <span>View Database Setup</span>
-            </button>
-          </div>
-        )}
 
         {/* Navigation Tabs */}
         <div className="flex items-center gap-2 border-b border-[#719100]/20 pb-1">
@@ -1253,7 +1416,7 @@ export default function AdminPage() {
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search by Name, Reg ID, Mobile, Place, Job..."
+                  placeholder="Search by Name, Reg ID, Place, District, Mobile, Job, Institution, Qualification..."
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-xs sm:text-sm text-[#192200] font-medium focus:bg-[#fbfdf4] focus:border-[#719100] outline-none transition-all"
                 />
                 {searchTerm && (
@@ -1266,7 +1429,7 @@ export default function AdminPage() {
                 )}
               </div>
 
-              {/* Filter Dropdowns Row */}
+              {/* Filter Dropdowns Grid */}
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-1 text-xs">
                 {/* Batch Filter */}
                 <div>
@@ -1284,6 +1447,44 @@ export default function AdminPage() {
                         {b}
                       </option>
                     ))}
+                  </select>
+                </div>
+
+                {/* Section Filter */}
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#576b2d] mb-1">
+                    Section
+                  </label>
+                  <select
+                    value={filterSection}
+                    onChange={(e) => setFilterSection(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-[#192200] font-medium outline-none focus:border-[#719100]"
+                  >
+                    <option value="all">All Sections</option>
+                    <option value="HS">HS</option>
+                    <option value="BS">BS</option>
+                    <option value="BOTH">Both (HS &amp; BS)</option>
+                    <option value="__EMPTY__">No Section</option>
+                  </select>
+                </div>
+
+                {/* District Filter */}
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#576b2d] mb-1">
+                    District
+                  </label>
+                  <select
+                    value={filterDistrict}
+                    onChange={(e) => setFilterDistrict(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-[#192200] font-medium outline-none focus:border-[#719100]"
+                  >
+                    <option value="all">All Districts</option>
+                    {filterOptions.districts.map((dist) => (
+                      <option key={dist} value={dist}>
+                        {dist}
+                      </option>
+                    ))}
+                    <option value="__EMPTY__">Not Specified</option>
                   </select>
                 </div>
 
@@ -1368,6 +1569,85 @@ export default function AdminPage() {
                     <option value="Not Hafiz">Not Hafiz</option>
                   </select>
                 </div>
+
+                {/* Place Filter */}
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#576b2d] mb-1">
+                    Place
+                  </label>
+                  <select
+                    value={filterPlace}
+                    onChange={(e) => setFilterPlace(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-[#192200] font-medium outline-none focus:border-[#719100]"
+                  >
+                    <option value="all">All Places</option>
+                    {filterOptions.places.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Islamic Qualification Filter */}
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#576b2d] mb-1">
+                    Islamic Qual.
+                  </label>
+                  <select
+                    value={filterIslamicQual}
+                    onChange={(e) => setFilterIslamicQual(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-[#192200] font-medium outline-none focus:border-[#719100]"
+                  >
+                    <option value="all">All Islamic Quals</option>
+                    {filterOptions.islamicQuals.map((q) => (
+                      <option key={q} value={q}>
+                        {q}
+                      </option>
+                    ))}
+                    <option value="__EMPTY__">Not Specified</option>
+                  </select>
+                </div>
+
+                {/* Academic Qualification Filter */}
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#576b2d] mb-1">
+                    Academic Qual.
+                  </label>
+                  <select
+                    value={filterAcademicQual}
+                    onChange={(e) => setFilterAcademicQual(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-[#192200] font-medium outline-none focus:border-[#719100]"
+                  >
+                    <option value="all">All Academic Quals</option>
+                    {filterOptions.academicQuals.map((q) => (
+                      <option key={q} value={q}>
+                        {q}
+                      </option>
+                    ))}
+                    <option value="__EMPTY__">Not Specified</option>
+                  </select>
+                </div>
+
+                {/* Work / Study Location Filter */}
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#576b2d] mb-1">
+                    Work Location
+                  </label>
+                  <select
+                    value={filterWorkLocation}
+                    onChange={(e) => setFilterWorkLocation(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-[#192200] font-medium outline-none focus:border-[#719100]"
+                  >
+                    <option value="all">All Locations</option>
+                    {filterOptions.workLocations.map((loc) => (
+                      <option key={loc} value={loc}>
+                        {loc}
+                      </option>
+                    ))}
+                    <option value="__EMPTY__">Not Specified</option>
+                  </select>
+                </div>
               </div>
 
               {/* Filter feedback & clear */}
@@ -1377,20 +1657,32 @@ export default function AdminPage() {
                   <strong>{alumni.length}</strong> alumni
                 </span>
                 {(filterBatch !== "all" ||
+                  filterSection !== "all" ||
+                  filterDistrict !== "all" ||
+                  filterPlace !== "all" ||
                   filterReporting !== "all" ||
                   filterAttendance !== "all" ||
                   filterStatus !== "all" ||
                   filterHifz !== "all" ||
                   filterFee !== "all" ||
+                  filterIslamicQual !== "all" ||
+                  filterAcademicQual !== "all" ||
+                  filterWorkLocation !== "all" ||
                   searchTerm) && (
                   <button
                     onClick={() => {
                       setFilterBatch("all");
+                      setFilterSection("all");
+                      setFilterDistrict("all");
+                      setFilterPlace("all");
                       setFilterReporting("all");
                       setFilterAttendance("all");
                       setFilterStatus("all");
                       setFilterHifz("all");
                       setFilterFee("all");
+                      setFilterIslamicQual("all");
+                      setFilterAcademicQual("all");
+                      setFilterWorkLocation("all");
                       setSearchTerm("");
                     }}
                     className="text-[#719100] hover:underline font-bold cursor-pointer"
@@ -1408,7 +1700,7 @@ export default function AdminPage() {
                   <thead className="bg-[#192200] text-[#e8edd7] font-bold uppercase tracking-wider text-[10px]">
                     <tr>
                       <th className="py-3.5 px-4">Reg ID</th>
-                      <th className="py-3.5 px-4">Alumnus Name & Place</th>
+                      <th className="py-3.5 px-4">Alumnus, Place &amp; District</th>
                       <th className="py-3.5 px-4">Batch / Section</th>
                       <th className="py-3.5 px-4">Phone & WhatsApp</th>
                       <th className="py-3.5 px-4">Hifz & Status</th>
@@ -1578,6 +1870,15 @@ export default function AdminPage() {
                                 title="View Full Details"
                               >
                                 <Eye className="w-4 h-4" />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => openEditAlumnusModal(alumnus)}
+                                className="p-1.5 rounded-lg text-[#576b2d] hover:text-[#192200] hover:bg-[#eef2dc] transition-colors cursor-pointer"
+                                title="Edit Student Details"
+                              >
+                                <Pencil className="w-4 h-4" />
                               </button>
 
                               {alumnus.isReported && (
@@ -2018,11 +2319,23 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              <div className="pt-3">
+              <div className="pt-3 flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = selectedAlumnusDetail;
+                    setSelectedAlumnusDetail(null);
+                    openEditAlumnusModal(target);
+                  }}
+                  className="flex-1 py-3 rounded-xl bg-gradient-to-r from-[#719100] to-[#556e00] hover:opacity-95 text-white font-bold text-xs cursor-pointer transition-all flex items-center justify-center gap-1.5 shadow-sm"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Edit Details</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setSelectedAlumnusDetail(null)}
-                  className="w-full py-3 rounded-xl bg-[#eef2dc] hover:bg-[#e0e7c5] text-[#192200] font-bold text-xs cursor-pointer transition-colors"
+                  className="flex-1 py-3 rounded-xl bg-[#eef2dc] hover:bg-[#e0e7c5] text-[#192200] font-bold text-xs cursor-pointer transition-colors"
                 >
                   Close
                 </button>
@@ -2101,135 +2414,408 @@ export default function AdminPage() {
       )}
 
       {/* ----------------------------------------------------
-          MODAL: Permanent Database & Storage Persistence Guide
+          MODAL: Edit Student Details
       ---------------------------------------------------- */}
-      {showStorageModal && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden border border-[#719100]/20 animate-in fade-in zoom-in-95 duration-150">
-            {/* Header */}
-            <div className="bg-gradient-to-r from-[#141b00] via-[#202b00] to-[#2d3a00] p-4 sm:p-5 text-white flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center">
-                  <Database className="w-4 h-4 text-[#fff000]" />
-                </div>
-                <div>
-                  <h3 className="text-sm sm:text-base font-black text-white">
-                    Database & Attendance Persistence
-                  </h3>
-                  <p className="text-[11px] text-[#e8edd7]/80">
-                    Keep attendance and fee records permanent across device refreshes
-                  </p>
-                </div>
+      {editingAlumnus && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white w-full max-w-xl rounded-3xl shadow-2xl overflow-hidden border border-[#719100]/25 animate-in fade-in zoom-in-95 duration-150 my-6">
+            {/* Modal Header */}
+            <div className="bg-gradient-to-r from-[#141b00] via-[#202b00] to-[#2d3a00] text-white p-4 sm:p-5 flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#fff000]">
+                  Admin Student Editor
+                </span>
+                <h3 className="text-base sm:text-lg font-black uppercase text-white flex items-center gap-2 mt-0.5">
+                  <Pencil className="w-4 h-4 text-[#fff000]" />
+                  <span>Edit Student Details</span>
+                </h3>
+                <span className="text-[11px] font-mono text-[#d8ec78] font-semibold">
+                  {editingAlumnus.registrationId}
+                </span>
               </div>
               <button
                 type="button"
-                onClick={() => setShowStorageModal(false)}
-                className="p-1.5 rounded-full text-[#e8edd7] hover:text-[#fff000] hover:bg-white/10 transition-colors cursor-pointer"
+                onClick={() => setEditingAlumnus(null)}
+                className="p-1.5 rounded-full text-[#d8ec78] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Modal Body */}
-            <div className="p-5 sm:p-6 space-y-5 max-h-[75vh] overflow-y-auto">
-              {/* Status Banner */}
-              <div
-                className={`p-4 rounded-2xl border flex items-start gap-3.5 ${
-                  storageStatus?.isPersistent
-                    ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-                    : "bg-amber-50 border-amber-300 text-amber-950"
-                }`}
-              >
-                <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                    storageStatus?.isPersistent
-                      ? "bg-emerald-500/20 text-emerald-700"
-                      : "bg-amber-500/20 text-amber-700"
-                  }`}
-                >
-                  {storageStatus?.isPersistent ? (
-                    <CheckCircle2 className="w-5 h-5" />
-                  ) : (
-                    <AlertTriangle className="w-5 h-5" />
+            {/* Modal Form */}
+            <form onSubmit={handleSaveAdminEdit}>
+              <div className="p-4 sm:p-6 space-y-4 max-h-[68vh] overflow-y-auto text-xs">
+                {editErrors.submit && (
+                  <div className="p-3 rounded-xl bg-red-50 text-red-700 text-xs font-medium border border-red-200">
+                    {editErrors.submit}
+                  </div>
+                )}
+
+                {/* Full Name */}
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1">
+                    Full Name <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={editFormData.fullName || ""}
+                    onChange={(e) => setEditFormData({ ...editFormData, fullName: e.target.value })}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-xs font-bold text-[#192200] uppercase focus:bg-white focus:border-[#719100] outline-none"
+                    required
+                  />
+                  {editErrors.fullName && (
+                    <p className="text-[10px] text-red-600 mt-1">{editErrors.fullName}</p>
                   )}
                 </div>
+
+                {/* Place & District */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1">
+                      Place <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={editFormData.place || ""}
+                      onChange={(e) => setEditFormData({ ...editFormData, place: e.target.value })}
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-xs font-bold text-[#192200] uppercase focus:bg-white focus:border-[#719100] outline-none"
+                      required
+                    />
+                    {editErrors.place && (
+                      <p className="text-[10px] text-red-600 mt-1">{editErrors.place}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1">
+                      District
+                    </label>
+                    <input
+                      type="text"
+                      list="admin-edit-district-options"
+                      value={editFormData.district || ""}
+                      onChange={(e) => setEditFormData({ ...editFormData, district: e.target.value })}
+                      placeholder="e.g. Malappuram, Kozhikode..."
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-xs font-bold text-[#192200] focus:bg-white focus:border-[#719100] outline-none"
+                    />
+                    <datalist id="admin-edit-district-options">
+                      {DISTRICT_OPTIONS.map((dist) => (
+                        <option key={dist} value={dist} />
+                      ))}
+                    </datalist>
+                  </div>
+                </div>
+
+                {/* Batch & Section */}
+                <div
+                  className={`grid gap-3 ${
+                    editFormData.batchYear === "Junior Sharia/Dars" ||
+                    editFormData.batchYear === "Hifz"
+                      ? "grid-cols-1"
+                      : "grid-cols-1 sm:grid-cols-2"
+                  }`}
+                >
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1">
+                      Joined with Batch
+                    </label>
+                    <select
+                      value={editFormData.batchYear || ""}
+                      onChange={(e) => {
+                        const newBatch = e.target.value;
+                        setEditFormData({
+                          ...editFormData,
+                          batchYear: newBatch,
+                          ...(newBatch === "Junior Sharia/Dars" || newBatch === "Hifz"
+                            ? { joinedSection: "" }
+                            : {}),
+                        });
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-xs font-bold text-[#192200] focus:bg-white focus:border-[#719100] outline-none"
+                    >
+                      {BATCH_OPTIONS.map((b) => (
+                        <option key={b} value={b}>
+                          {b}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {editFormData.batchYear !== "Junior Sharia/Dars" &&
+                    editFormData.batchYear !== "Hifz" && (
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1">
+                          Section (HS / BS)
+                        </label>
+                        <select
+                          value={editFormData.joinedSection || ""}
+                          onChange={(e) =>
+                            setEditFormData({ ...editFormData, joinedSection: e.target.value })
+                          }
+                          className="w-full px-3 py-2.5 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-xs font-bold text-[#192200] focus:bg-white focus:border-[#719100] outline-none"
+                        >
+                          <option value="HS">HS</option>
+                          <option value="BS">BS</option>
+                          <option value="Both (HS & BS)">Both (HS & BS)</option>
+                          <option value="HS, BS">HS, BS</option>
+                          <option value="">None / Other</option>
+                        </select>
+                      </div>
+                    )}
+                </div>
+
+                {/* Mobile & WhatsApp */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1">
+                      Mobile Number
+                    </label>
+                    <input
+                      type="tel"
+                      value={editFormData.mobileNumber || ""}
+                      onChange={(e) =>
+                        setEditFormData({ ...editFormData, mobileNumber: e.target.value })
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-xs font-mono font-bold text-[#192200] focus:bg-white focus:border-[#719100] outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1">
+                      WhatsApp Number
+                    </label>
+                    <input
+                      type="tel"
+                      value={editFormData.whatsappNumber || ""}
+                      onChange={(e) =>
+                        setEditFormData({ ...editFormData, whatsappNumber: e.target.value })
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-xs font-mono font-bold text-[#192200] focus:bg-white focus:border-[#719100] outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Hifz Status */}
                 <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-xs uppercase tracking-wider">
-                      Current Storage Mode:
-                    </span>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-xs font-black ${
-                        storageStatus?.isPersistent
-                          ? "bg-emerald-600 text-white"
-                          : "bg-amber-600 text-white"
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1.5">
+                    Hifz Status
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditFormData({ ...editFormData, hifzStatus: "Hafiz" })}
+                      className={`py-2 px-3 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+                        editFormData.hifzStatus === "Hafiz"
+                          ? "bg-[#719100] text-white shadow-xs"
+                          : "bg-[#eef2dc] text-[#576b2d] hover:bg-[#e4ebce]"
                       }`}
                     >
-                      {storageStatus?.label || "Checking..."}
-                    </span>
+                      Hafiz
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditFormData({ ...editFormData, hifzStatus: "Not Hafiz" })}
+                      className={`py-2 px-3 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+                        editFormData.hifzStatus === "Not Hafiz"
+                          ? "bg-[#2d3a00] text-white shadow-xs"
+                          : "bg-[#eef2dc] text-[#576b2d] hover:bg-[#e4ebce]"
+                      }`}
+                    >
+                      Not Hafiz
+                    </button>
                   </div>
-                  <p className="text-xs mt-1.5 leading-relaxed opacity-90">
-                    {storageStatus?.message ||
-                      "Storage persistence ensures that all checked-in members and fee payments survive server restarts."}
-                  </p>
+                </div>
+
+                {/* Islamic & Academic Qualifications */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1">
+                      Islamic Qualification
+                    </label>
+                    <input
+                      type="text"
+                      list="admin-edit-islamic-quals"
+                      value={editFormData.islamicQualification || ""}
+                      onChange={(e) =>
+                        setEditFormData({ ...editFormData, islamicQualification: e.target.value })
+                      }
+                      placeholder="e.g. Saquafi, Noorani..."
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-xs font-medium text-[#192200] focus:bg-white focus:border-[#719100] outline-none"
+                    />
+                    <datalist id="admin-edit-islamic-quals">
+                      {qualOptions.islamic.map((q, i) => (
+                        <option key={i} value={q} />
+                      ))}
+                    </datalist>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1">
+                      Academic Qualification
+                    </label>
+                    <input
+                      type="text"
+                      list="admin-edit-academic-quals"
+                      value={editFormData.academicQualification || ""}
+                      onChange={(e) =>
+                        setEditFormData({ ...editFormData, academicQualification: e.target.value })
+                      }
+                      placeholder="e.g. BA, B.Tech, MBA..."
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-xs font-medium text-[#192200] focus:bg-white focus:border-[#719100] outline-none"
+                    />
+                    <datalist id="admin-edit-academic-quals">
+                      {qualOptions.academic.map((q, i) => (
+                        <option key={i} value={q} />
+                      ))}
+                    </datalist>
+                  </div>
+                </div>
+
+                {/* Current Status */}
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1.5">
+                    Current Status
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {["Job", "Study", "Business"].map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setEditFormData({ ...editFormData, currentStatus: st })}
+                        className={`py-2 px-3 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+                          editFormData.currentStatus === st
+                            ? "bg-[#719100] text-white shadow-xs"
+                            : "bg-[#eef2dc] text-[#576b2d] hover:bg-[#e4ebce]"
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Designation / Course & Institution */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1">
+                      {editFormData.currentStatus === "Study"
+                        ? "Course / Degree"
+                        : "Job / Designation"}
+                    </label>
+                    <input
+                      type="text"
+                      value={editFormData.jobDesignation || ""}
+                      onChange={(e) =>
+                        setEditFormData({ ...editFormData, jobDesignation: e.target.value })
+                      }
+                      placeholder={
+                        editFormData.currentStatus === "Study"
+                          ? "e.g. B.Sc Computer Science"
+                          : "e.g. Software Engineer / Teacher"
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-xs font-medium text-[#192200] focus:bg-white focus:border-[#719100] outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1">
+                      {editFormData.currentStatus === "Study"
+                        ? "College / University"
+                        : "Company / Institution Name"}
+                    </label>
+                    <input
+                      type="text"
+                      value={editFormData.institutionName || ""}
+                      onChange={(e) =>
+                        setEditFormData({ ...editFormData, institutionName: e.target.value })
+                      }
+                      placeholder="e.g. Calicut University / ABC Corp"
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-xs font-medium text-[#192200] focus:bg-white focus:border-[#719100] outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Work Location */}
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1">
+                    Work / Study Location
+                  </label>
+                  <input
+                    type="text"
+                    value={editFormData.workLocation || ""}
+                    onChange={(e) =>
+                      setEditFormData({ ...editFormData, workLocation: e.target.value })
+                    }
+                    placeholder="e.g. Dubai / Calicut / Bangalore"
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-xs font-medium text-[#192200] focus:bg-white focus:border-[#719100] outline-none"
+                  />
+                </div>
+
+                {/* Attendance */}
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1.5">
+                    Will attend LINKUP 2026?
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditFormData({ ...editFormData, willAttend: "Yes, I will attend" })
+                      }
+                      className={`py-2 px-3 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+                        (editFormData.willAttend || "").toLowerCase().includes("yes")
+                          ? "bg-[#719100] text-white shadow-xs"
+                          : "bg-[#eef2dc] text-[#576b2d] hover:bg-[#e4ebce]"
+                      }`}
+                    >
+                      Yes, I will attend
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditFormData({ ...editFormData, willAttend: "Cannot attend" })
+                      }
+                      className={`py-2 px-3 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+                        !(editFormData.willAttend || "").toLowerCase().includes("yes")
+                          ? "bg-[#2d3a00] text-white shadow-xs"
+                          : "bg-[#eef2dc] text-[#576b2d] hover:bg-[#e4ebce]"
+                      }`}
+                    >
+                      Cannot attend
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              {/* MongoDB Persistence Details */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-[#2d3a00]">
-                    MongoDB Cloud Database Status
-                  </h4>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#eef2dc] text-[#576b2d]">
-                    Serverless Ready
-                  </span>
-                </div>
-
-                <p className="text-xs text-[#576b2d] leading-relaxed">
-                  All registrations, QR check-ins, fee payments, and qualification options are persisted directly in MongoDB (collections: <code className="bg-[#eef2dc] px-1 py-0.5 rounded text-[10px]">alumni</code>, <code className="bg-[#eef2dc] px-1 py-0.5 rounded text-[10px]">qualifications</code>, and <code className="bg-[#eef2dc] px-1 py-0.5 rounded text-[10px]">settings</code>).
-                </p>
-
-                <div className="bg-[#fbfdf4] border border-[#719100]/20 rounded-2xl p-4 space-y-2.5 text-xs text-[#2d3a00]">
-                  <div className="flex items-center justify-between py-1 border-b border-[#719100]/10">
-                    <span className="font-bold text-[#576b2d]">Environment Variable</span>
-                    <span className="font-mono font-bold text-[#192200]">MONGODB_URI</span>
-                  </div>
-                  <div className="flex items-center justify-between py-1 border-b border-[#719100]/10">
-                    <span className="font-bold text-[#576b2d]">Connection State</span>
-                    <span className="font-bold text-[#192200]">
-                      {storageStatus?.isPersistent ? "Connected & Persistent" : "Missing MONGODB_URI"}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[#576b2d] pt-1 leading-relaxed">
-                    Ensure <code className="bg-[#eef2dc] px-1 py-0.5 rounded text-[10px]">MONGODB_URI</code> is set in your Vercel Project Settings and Atlas Network Access allows Vercel connections (<code className="bg-[#eef2dc] px-1 py-0.5 rounded text-[10px]">0.0.0.0/0</code>).
-                  </p>
-                </div>
+              {/* Modal Footer */}
+              <div className="p-4 sm:p-5 bg-[#fbfdf4] border-t border-[#719100]/15 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setEditingAlumnus(null)}
+                  disabled={isSavingEdit}
+                  className="px-4 py-2.5 rounded-xl border border-[#719100]/20 text-[#576b2d] font-bold text-xs hover:bg-[#eef2dc] transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingEdit}
+                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#719100] to-[#556e00] hover:opacity-95 text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {isSavingEdit ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#fff000]" />
+                      <span>Saving Changes...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Save Changes</span>
+                    </>
+                  )}
+                </button>
               </div>
-            </div>
-
-            {/* Footer */}
-            <div className="bg-[#f5f7eb] px-5 py-4 border-t border-[#719100]/15 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={async () => {
-                  await fetchDashboardData();
-                }}
-                disabled={isLoadingData}
-                className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#eef2dc] text-[#192200] border border-[#719100]/20 text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-xs"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 text-[#719100] ${isLoadingData ? "animate-spin" : ""}`} />
-                <span>Test &amp; Verify Persistence</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowStorageModal(false)}
-                className="px-5 py-2.5 rounded-xl bg-[#192200] hover:bg-[#2d3a00] text-white text-xs font-bold transition-all cursor-pointer shadow-sm"
-              >
-                Done
-              </button>
-            </div>
+            </form>
           </div>
         </div>
       )}
