@@ -7,3 +7,17 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Git Workflow
+
+After completing and verifying every set of changes, automatically commit and push to the remote repository (`origin/main`) without waiting to be asked:
+
+```powershell
+git status --short
+git add -A
+git commit -m "<concise conventional commit message>"
+git push origin main
+```
+
+- Never stage or commit `.env.local` or any secrets/credentials (verify with `git diff --cached --name-only` before committing).
+- Only push after relevant checks/builds pass for the changes made.
