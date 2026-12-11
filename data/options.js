@@ -41,3 +41,25 @@ export const COUNTRY_CODES = [
   { code: "+20", label: "+20 (Egypt)" },
   { code: "+90", label: "+90 (Turkey)" },
 ];
+
+// District options for Alumni Registration (Kerala + common neighboring districts)
+export const DISTRICT_OPTIONS = [
+  "Alappuzha",
+  "Ernakulam",
+  "Idukki",
+  "Kannur",
+  "Kasaragod",
+  "Kollam",
+  "Kottayam",
+  "Kozhikode",
+  "Malappuram",
+  "Palakkad",
+  "Pathanamthitta",
+  "Thiruvananthapuram",
+  "Thrissur",
+  "Wayanad",
+  "Dakshina Kannada",
+  "Kodagu",
+  "Mahe",
+  "Nilgiris",
+];

@@ -36,8 +36,6 @@ import {
   Plus,
   Check,
   Database,
-  ExternalLink,
-  Copy,
 } from "lucide-react";
 import { BATCH_OPTIONS } from "@/data/options";
 
@@ -134,8 +132,6 @@ export default function AdminPage() {
   // Storage & Persistence status
   const [storageStatus, setStorageStatus] = useState(null);
   const [showStorageModal, setShowStorageModal] = useState(false);
-  const [copyingScript, setCopyingScript] = useState(false);
-  const [scriptCopied, setScriptCopied] = useState(false);
 
   // 1. Check Session Auth on Mount
   useEffect(() => {
@@ -447,27 +443,6 @@ export default function AdminPage() {
     }
   };
 
-  // Copy updated Google Apps Script to clipboard
-  const handleCopyGoogleScript = async () => {
-    setCopyingScript(true);
-    try {
-      const res = await fetch("/api/admin/script");
-      if (res.ok) {
-        const code = await res.text();
-        await navigator.clipboard.writeText(code);
-        setScriptCopied(true);
-        setTimeout(() => setScriptCopied(false), 3000);
-      } else {
-        alert("Could not load script directly. You can copy Code.gs from the google-apps-script folder.");
-      }
-    } catch (e) {
-      console.error("Error copying script:", e);
-      alert("Failed to copy automatically. Please copy Code.gs from repository.");
-    } finally {
-      setCopyingScript(false);
-    }
-  };
-
   // Export full attendance and fee report as CSV
   const exportReportToCSV = () => {
     if (!alumni || alumni.length === 0) {
@@ -479,6 +454,7 @@ export default function AdminPage() {
       "Registration ID",
       "Full Name",
       "Place",
+      "District",
       "Batch",
       "Section",
       "Mobile",
@@ -504,6 +480,7 @@ export default function AdminPage() {
       escapeCSV(a.registrationId),
       escapeCSV(a.fullName),
       escapeCSV(a.place),
+      escapeCSV(a.district),
       escapeCSV(a.batchYear || a.joinedBatch),
       escapeCSV(a.joinedSection),
       escapeCSV(a.mobileNumber),
@@ -672,9 +649,10 @@ export default function AdminPage() {
         const matchesName = (item.fullName || "").toLowerCase().includes(q);
         const matchesId = (item.registrationId || "").toLowerCase().includes(q);
         const matchesPlace = (item.place || "").toLowerCase().includes(q);
+        const matchesDistrict = (item.district || "").toLowerCase().includes(q);
         const matchesMobile = (item.mobileNumber || "").toLowerCase().includes(q);
         const matchesJob = (item.jobDesignation || "").toLowerCase().includes(q);
-        if (!matchesName && !matchesId && !matchesPlace && !matchesMobile && !matchesJob) {
+        if (!matchesName && !matchesId && !matchesPlace && !matchesDistrict && !matchesMobile && !matchesJob) {
           return false;
         }
       }
@@ -977,7 +955,7 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {/* Storage Persistence Notice (if serverless ephemeral) */}
+        {/* Storage Persistence Notice (if MongoDB is not configured) */}
         {storageStatus && !storageStatus.isPersistent && (
           <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
             <div className="flex items-start gap-3">
@@ -986,10 +964,10 @@ export default function AdminPage() {
               </div>
               <div>
                 <h3 className="text-sm font-bold text-amber-950 flex items-center gap-2">
-                  <span>Serverless Memory Notice: Records reset when container goes idle</span>
+                  <span>Database Configuration Notice: MONGODB_URI Missing</span>
                 </h3>
                 <p className="text-xs text-amber-800/90 mt-1 leading-relaxed">
-                  The portal is running on Vercel Serverless. To ensure reported alumni and fees are permanently saved when the server sleeps, connect your Google Sheet as the live database. Takes only 30 seconds.
+                  {storageStatus.message || "Configure MONGODB_URI in your Vercel environment variables so registrations, check-ins, and fee payments persist permanently."}
                 </p>
               </div>
             </div>
@@ -999,7 +977,7 @@ export default function AdminPage() {
               className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm transition-all shrink-0 flex items-center gap-2 cursor-pointer"
             >
               <Database className="w-3.5 h-3.5" />
-              <span>Enable Permanent Storage (30s)</span>
+              <span>View Database Setup</span>
             </button>
           </div>
         )}
@@ -1462,7 +1440,9 @@ export default function AdminPage() {
                             <div className="font-bold text-[#192200] uppercase">
                               {alumnus.fullName}
                             </div>
-                            <div className="text-[11px] text-[#576b2d]">{alumnus.place || "—"}</div>
+                            <div className="text-[11px] text-[#576b2d]">
+                              {[alumnus.place, alumnus.district].filter(Boolean).join(", ") || "—"}
+                            </div>
                           </td>
 
                           {/* Batch / Section */}
@@ -1723,9 +1703,9 @@ export default function AdminPage() {
               </div>
 
               <div className="flex justify-between py-1.5 border-b border-black/[0.05]">
-                <span className="font-bold text-[#576b2d]">Place:</span>
+                <span className="font-bold text-[#576b2d]">Place &amp; District:</span>
                 <span className="font-medium text-[#192200]">
-                  {scanResultModal.alumnus?.place || "—"}
+                  {[scanResultModal.alumnus?.place, scanResultModal.alumnus?.district].filter(Boolean).join(", ") || "—"}
                 </span>
               </div>
 
@@ -1969,6 +1949,10 @@ export default function AdminPage() {
                   <span className="font-bold text-[#192200]">{selectedAlumnusDetail.place || "—"}</span>
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-black/[0.05]">
+                  <span className="font-semibold text-[#576b2d]">District:</span>
+                  <span className="font-bold text-[#192200]">{selectedAlumnusDetail.district || "—"}</span>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-black/[0.05]">
                   <span className="font-semibold text-[#576b2d]">Mobile:</span>
                   <span className="font-mono font-bold text-[#192200]">
                     {selectedAlumnusDetail.mobileNumber || "—"}
@@ -2191,134 +2175,36 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              {/* Instructions for Google Sheets Persistence */}
+              {/* MongoDB Persistence Details */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-black uppercase tracking-wider text-[#2d3a00]">
-                    Permanent Setup via Google Sheets (Recommended • 30 Seconds)
+                    MongoDB Cloud Database Status
                   </h4>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#eef2dc] text-[#576b2d]">
-                    Zero extra cost
+                    Serverless Ready
                   </span>
                 </div>
 
                 <p className="text-xs text-[#576b2d] leading-relaxed">
-                  Your Google Sheet acts as the single source of truth. By updating the Google Apps Script once, all check-ins are saved directly to a dedicated <strong>&quot;Checkins&quot;</strong> sheet and fees to a <strong>&quot;Fees&quot;</strong> sheet.
+                  All registrations, QR check-ins, fee payments, and qualification options are persisted directly in MongoDB (collections: <code className="bg-[#eef2dc] px-1 py-0.5 rounded text-[10px]">alumni</code>, <code className="bg-[#eef2dc] px-1 py-0.5 rounded text-[10px]">qualifications</code>, and <code className="bg-[#eef2dc] px-1 py-0.5 rounded text-[10px]">settings</code>).
                 </p>
 
-                <div className="bg-[#fbfdf4] border border-[#719100]/20 rounded-2xl p-4 space-y-3.5">
-                  {/* Step 1 */}
-                  <div className="flex items-start gap-3">
-                    <div className="w-6 h-6 rounded-full bg-[#192200] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                      1
-                    </div>
-                    <div className="flex-1">
-                      <p className="text-xs font-bold text-[#192200]">
-                        Open your Google Sheet
-                      </p>
-                      <a
-                        href={storageStatus?.sheetUrl || "https://docs.google.com/spreadsheets/d/18kiHRVuWO2kEKvSFIa2XVjmN2GkpVgqnAEXCZogdkJ4/edit"}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#719100] hover:underline mt-0.5"
-                      >
-                        <span>Open Dalail Alumni Spreadsheet</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    </div>
+                <div className="bg-[#fbfdf4] border border-[#719100]/20 rounded-2xl p-4 space-y-2.5 text-xs text-[#2d3a00]">
+                  <div className="flex items-center justify-between py-1 border-b border-[#719100]/10">
+                    <span className="font-bold text-[#576b2d]">Environment Variable</span>
+                    <span className="font-mono font-bold text-[#192200]">MONGODB_URI</span>
                   </div>
-
-                  {/* Step 2 */}
-                  <div className="flex items-start gap-3">
-                    <div className="w-6 h-6 rounded-full bg-[#192200] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                      2
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-[#192200]">
-                        Open Apps Script Editor
-                      </p>
-                      <p className="text-[11px] text-[#576b2d] mt-0.5">
-                        In the top Google Sheets menu, click <strong>Extensions</strong> → <strong>Apps Script</strong>.
-                      </p>
-                    </div>
+                  <div className="flex items-center justify-between py-1 border-b border-[#719100]/10">
+                    <span className="font-bold text-[#576b2d]">Connection State</span>
+                    <span className="font-bold text-[#192200]">
+                      {storageStatus?.isPersistent ? "Connected & Persistent" : "Missing MONGODB_URI"}
+                    </span>
                   </div>
-
-                  {/* Step 3 */}
-                  <div className="flex items-start gap-3">
-                    <div className="w-6 h-6 rounded-full bg-[#192200] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                      3
-                    </div>
-                    <div className="flex-1">
-                      <p className="text-xs font-bold text-[#192200]">
-                        Replace code with the updated script
-                      </p>
-                      <p className="text-[11px] text-[#576b2d] mt-0.5">
-                        Select all existing code in <code className="bg-[#eef2dc] px-1 py-0.5 rounded text-[10px]">Code.gs</code>, delete it, and paste this updated script:
-                      </p>
-                      <div className="mt-2">
-                        <button
-                          type="button"
-                          onClick={handleCopyGoogleScript}
-                          disabled={copyingScript}
-                          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-xs ${
-                            scriptCopied
-                              ? "bg-emerald-600 text-white"
-                              : "bg-[#192200] hover:bg-[#2d3a00] text-white"
-                          }`}
-                        >
-                          {scriptCopied ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-[#fff000]" />
-                              <span>Script Copied to Clipboard!</span>
-                            </>
-                          ) : copyingScript ? (
-                            <>
-                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                              <span>Copying...</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5 text-[#fff000]" />
-                              <span>Copy Complete Google Script (Code.gs)</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Step 4 */}
-                  <div className="flex items-start gap-3">
-                    <div className="w-6 h-6 rounded-full bg-[#192200] text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                      4
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-[#192200]">
-                        Deploy as New Version
-                      </p>
-                      <p className="text-[11px] text-[#576b2d] mt-0.5">
-                        Click <strong>Deploy</strong> → <strong>Manage deployments</strong> → click the ✏️ (Edit icon) next to your Web App → change Version dropdown to <strong>New version</strong> → click <strong>Deploy</strong>!
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Alternative: Upstash Redis / Vercel KV */}
-              <div className="border-t border-[#719100]/15 pt-4">
-                <details className="text-xs text-[#576b2d] cursor-pointer group">
-                  <summary className="font-bold text-[#192200] flex items-center gap-1.5 hover:text-[#719100]">
-                    <Sparkles className="w-3.5 h-3.5 text-[#719100]" />
-                    <span>Alternative: Instant Cloud KV (Upstash Redis / Vercel KV)</span>
-                  </summary>
-                  <p className="mt-2 text-[11px] text-[#576b2d] leading-relaxed">
-                    If you use Vercel KV or Upstash Redis, simply add these environment variables in your Vercel Project Settings:
+                  <p className="text-[11px] text-[#576b2d] pt-1 leading-relaxed">
+                    Ensure <code className="bg-[#eef2dc] px-1 py-0.5 rounded text-[10px]">MONGODB_URI</code> is set in your Vercel Project Settings and Atlas Network Access allows Vercel connections (<code className="bg-[#eef2dc] px-1 py-0.5 rounded text-[10px]">0.0.0.0/0</code>).
                   </p>
-                  <div className="mt-1.5 bg-[#192200] text-[#e8edd7] p-2.5 rounded-xl font-mono text-[10px] space-y-1">
-                    <div>KV_REST_API_URL=https://...</div>
-                    <div>KV_REST_API_TOKEN=...</div>
-                  </div>
-                </details>
+                </div>
               </div>
             </div>
 

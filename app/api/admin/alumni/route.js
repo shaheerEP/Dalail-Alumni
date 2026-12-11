@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { getAllAlumni, getAlumniStats, getRecentCheckins, getStorageStatus } from "@/lib/alumniService";
+import { getAdminDashboardData } from "@/lib/alumniService";
 import { isValidSession } from "@/app/api/admin/auth/route";
+
+export const dynamic = "force-dynamic";
 
 const ADMIN_COOKIE_NAME = "dkk_admin_session";
 
@@ -14,11 +16,8 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
     }
 
-    const [alumni, stats, recentCheckins] = await Promise.all([
-      getAllAlumni(),
-      getAlumniStats(),
-      getRecentCheckins(30),
-    ]);
+    const { alumni, stats, recentCheckins, storageStatus } =
+      await getAdminDashboardData(30);
 
     return NextResponse.json(
       {
@@ -26,7 +25,7 @@ export async function GET() {
         alumni,
         stats,
         recentCheckins,
-        storageStatus: getStorageStatus(),
+        storageStatus,
       },
       {
         headers: {

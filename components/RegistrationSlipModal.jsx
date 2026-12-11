@@ -121,6 +121,13 @@ export default function RegistrationSlipModal({ isOpen, onClose, data, onResetFo
               <span className="font-semibold text-[#192200]">{data.place}</span>
             </div>
 
+            {data.district && (
+              <div className="flex justify-between py-1 border-b border-[#719100]/10">
+                <span className="font-semibold text-[#576b2d]">District:</span>
+                <span className="font-semibold text-[#192200]">{data.district}</span>
+              </div>
+            )}
+
             <div className="flex justify-between py-1 border-b border-[#719100]/10">
               <span className="font-semibold text-[#576b2d]">Mobile Number:</span>
               <span className="font-mono text-[#192200]">{data.mobileNumber}</span>

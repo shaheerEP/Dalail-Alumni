@@ -16,6 +16,7 @@ const INITIAL_FORM_STATE = {
   joinedSections: [],
   fullName: "",
   place: "",
+  district: "",
   mobileCountryCode: "+91",
   mobileNumber: "",
   whatsappCountryCode: "+91",
@@ -51,6 +52,7 @@ export default function AlumniForm() {
       // If batch changes, reset selected student
       fullName: "",
       place: "",
+      district: "",
     }));
     setSelectedStudent(null);
     setIsManualEntry(false);
@@ -81,6 +83,7 @@ export default function AlumniForm() {
         ...prev,
         fullName: student.name || prev.fullName,
         place: student.place || prev.place,
+        district: student.district || prev.district,
         hifzStatus: student.hifz || prev.hifzStatus,
         mobileNumber: student.mobile || prev.mobileNumber,
         whatsappNumber: sameAsMobile ? (student.mobile || prev.mobileNumber) : prev.whatsappNumber,
@@ -89,6 +92,7 @@ export default function AlumniForm() {
         ...prev,
         fullName: null,
         place: null,
+        district: null,
       }));
     }
   };
@@ -155,6 +159,9 @@ export default function AlumniForm() {
     }
     if (!formData.place.trim()) {
       errs.place = "Please enter your Place.";
+    }
+    if (!formData.district.trim()) {
+      errs.district = "Please select or enter your District.";
     }
 
     const cleanMobile = (formData.mobileNumber || "").replace(/\D/g, "");
@@ -303,6 +310,8 @@ export default function AlumniForm() {
                 formData={formData}
                 errors={errors}
                 onChange={handleChange}
+                setFormData={setFormData}
+                setErrors={setErrors}
                 sameAsMobile={sameAsMobile}
                 onToggleSameAsMobile={handleToggleSameAsMobile}
               />

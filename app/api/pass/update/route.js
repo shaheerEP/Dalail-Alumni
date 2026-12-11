@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { updateAlumnusRecord, verifyMobileAndGetPass } from "@/lib/alumniService";
-import { saveQualification } from "@/app/api/qualifications/route";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request) {
   try {
@@ -33,14 +34,6 @@ export async function POST(request) {
     const result = await updateAlumnusRecord(registrationId, fieldsToUpdate);
     if (!result.success) {
       return NextResponse.json({ error: result.error }, { status: 400 });
-    }
-
-    // Save newly added qualifications for autocomplete
-    if (fieldsToUpdate.islamicQualification) {
-      saveQualification("islamic", fieldsToUpdate.islamicQualification);
-    }
-    if (fieldsToUpdate.academicQualification) {
-      saveQualification("academic", fieldsToUpdate.academicQualification);
     }
 
     return NextResponse.json(result);

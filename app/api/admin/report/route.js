@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 import { markReporting } from "@/lib/alumniService";
 import { isValidSession } from "@/app/api/admin/auth/route";
 
+export const dynamic = "force-dynamic";
+
 const ADMIN_COOKIE_NAME = "dkk_admin_session";
 
 function getSessionUser(token) {

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getAllAlumni } from "@/lib/alumniService";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     const all = await getAllAlumni();
@@ -8,6 +10,7 @@ export async function GET() {
       regId: a.registrationId,
       name: a.fullName,
       place: a.place || "",
+      district: a.district || "",
       batch: a.batchYear || a.joinedBatch || "",
       section: a.joinedSection || "",
     }));

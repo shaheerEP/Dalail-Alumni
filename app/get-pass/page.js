@@ -18,7 +18,7 @@ import {
   X,
   Check,
 } from "lucide-react";
-import { BATCH_OPTIONS } from "@/data/options";
+import { BATCH_OPTIONS, DISTRICT_OPTIONS } from "@/data/options";
 import Footer from "@/components/Footer";
 
 export default function GetPassPage() {
@@ -407,6 +407,7 @@ export default function GetPassPage() {
     setEditFormData({
       fullName: verifiedPass.fullName || "",
       place: verifiedPass.place || "",
+      district: verifiedPass.district || "",
       mobileNumber: verifiedPass.mobileNumber || "",
       whatsappNumber: verifiedPass.whatsappNumber || verifiedPass.mobileNumber || "",
       batchYear: verifiedPass.batchYear || verifiedPass.joinedBatch || "Batch 1",
@@ -592,10 +593,10 @@ export default function GetPassPage() {
                                 <span className="font-semibold text-[#719100]">
                                   {alumnus.batchYear}
                                 </span>
-                                {alumnus.place && (
+                                {(alumnus.place || alumnus.district) && (
                                   <>
                                     <span>•</span>
-                                    <span>{alumnus.place}</span>
+                                    <span>{[alumnus.place, alumnus.district].filter(Boolean).join(", ")}</span>
                                   </>
                                 )}
                               </div>
@@ -646,7 +647,7 @@ export default function GetPassPage() {
                       {selectedCandidate.fullName}
                     </h3>
                     <p className="text-xs text-[#576b2d]">
-                      {selectedCandidate.batchYear} • {selectedCandidate.place}
+                      {[selectedCandidate.batchYear, selectedCandidate.place, selectedCandidate.district].filter(Boolean).join(" • ")}
                     </p>
                   </div>
                 </div>
@@ -815,7 +816,7 @@ export default function GetPassPage() {
                       {verifiedPass.fullName}
                     </h4>
                     <p className="text-xs text-[#576b2d]">
-                      {verifiedPass.batchYear || verifiedPass.joinedBatch}{verifiedPass.place ? ` • ${verifiedPass.place}` : ""}
+                      {[verifiedPass.batchYear || verifiedPass.joinedBatch, verifiedPass.place, verifiedPass.district].filter(Boolean).join(" • ")}
                     </p>
                   </div>
 
@@ -904,24 +905,25 @@ export default function GetPassPage() {
                   </div>
                 )}
 
-                {/* Full Name & Place */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1">
-                      Full Name <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={editFormData.fullName || ""}
-                      onChange={(e) => setEditFormData({ ...editFormData, fullName: e.target.value })}
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-xs font-bold text-[#192200] uppercase focus:bg-white focus:border-[#719100] outline-none"
-                      required
-                    />
-                    {editErrors.fullName && (
-                      <p className="text-[10px] text-red-600 mt-1">{editErrors.fullName}</p>
-                    )}
-                  </div>
+                {/* Full Name */}
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1">
+                    Full Name <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={editFormData.fullName || ""}
+                    onChange={(e) => setEditFormData({ ...editFormData, fullName: e.target.value })}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-xs font-bold text-[#192200] uppercase focus:bg-white focus:border-[#719100] outline-none"
+                    required
+                  />
+                  {editErrors.fullName && (
+                    <p className="text-[10px] text-red-600 mt-1">{editErrors.fullName}</p>
+                  )}
+                </div>
 
+                {/* Place & District */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1">
                       Place <span className="text-red-500">*</span>
@@ -936,6 +938,25 @@ export default function GetPassPage() {
                     {editErrors.place && (
                       <p className="text-[10px] text-red-600 mt-1">{editErrors.place}</p>
                     )}
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#2d3a00] mb-1">
+                      District
+                    </label>
+                    <input
+                      type="text"
+                      list="edit-district-options"
+                      value={editFormData.district || ""}
+                      onChange={(e) => setEditFormData({ ...editFormData, district: e.target.value })}
+                      placeholder="e.g. Malappuram, Kozhikode..."
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#eef2dc] border border-[#719100]/20 text-xs font-bold text-[#192200] focus:bg-white focus:border-[#719100] outline-none"
+                    />
+                    <datalist id="edit-district-options">
+                      {DISTRICT_OPTIONS.map((dist) => (
+                        <option key={dist} value={dist} />
+                      ))}
+                    </datalist>
                   </div>
                 </div>
 
